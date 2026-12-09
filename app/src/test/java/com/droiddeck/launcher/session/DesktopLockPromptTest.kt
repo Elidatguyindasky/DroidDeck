@@ -19,6 +19,8 @@ import org.robolectric.annotation.LooperMode
 @LooperMode(LooperMode.Mode.PAUSED)
 class DesktopLockPromptTest {
     private val request = DesktopLock.Handoff(SessionService.MODE_STEAM, "desktop", "steam://open/main", "source")
+    private val ACTIVITY = 2
+    private val RESTORED = 3
 
     @Test fun submittedHandoffSurvivesStopAndRecreationWithoutSavingPin() {
         val activity = launcher()
@@ -74,85 +76,102 @@ class DesktopLockPromptTest {
         assertTrue(DesktopLock.matches(activity, "2468"))
     }
 
-    @Test fun reopenedLaunchWaitsAcrossStopAndStartsUnchangedAfterPin() {
+    @Test fun waitingLaunchSurvivesStopAndStartsUnchangedAfterPin() {
         val activity = launcher()
-        val launch = reopened(activity)
-        call(activity, "askRestore", launch)
+        call(activity, "requirePin", flatpak(activity), RESTORED)
         call(activity, "stopPinPrompt")
         assertNull(prompt(activity))
-        assertSame(launch, restore(activity))
+        assertNotNull(waiting(activity))
         val state = Bundle()
         call(activity, "saveLauncherState", state)
         assertFalse(state.keySet().any { state.get(it)?.toString()?.contains("2468") == true })
         call(activity, "resumePinPrompt")
         submit(activity, "2468")
         awaitWork()
-        assertNull(restore(activity))
-        val started = shadowOf(activity).nextStartedActivity
-        assertEquals(listOf("org.example.App"), started?.getStringArrayExtra(SessionService.EXTRA_PROGRAM_ARGS)?.toList())
+        assertNull(waiting(activity))
+        assertEquals(listOf(listOf("org.example.App")), started(activity))
     }
 
-    @Test fun reopenedLaunchIsDroppedWhenRefused() {
-        for (answer in listOf("cancel", "0000")) {
+    @Test fun waitingLaunchSurvivesRecreation() {
+        val activity = launcher()
+        call(activity, "requirePin", flatpak(activity), ACTIVITY)
+        val state = Bundle()
+        call(activity, "saveLauncherState", state)
+        val restored = launcher()
+        call(restored, "restorePendingLaunch", state)
+        call(restored, "resumePinPrompt")
+        submit(restored, "2468")
+        awaitWork()
+        assertEquals(listOf(listOf("org.example.App")), started(restored))
+        assertEquals(emptyList<List<String>>(), started(activity))
+    }
+
+    @Test fun refusedOrSupersededLaunchIsDropped() {
+        for (answer in listOf("cancel", "0000", "supersede")) {
             val activity = launcher()
-            call(activity, "askRestore", reopened(activity))
-            if (answer == "cancel") {
-                val ask = prompt(activity)!!
-                call(activity, "setPinAsk", null)
-                (call(ask, "getOnCancel") as Function0<*>).invoke()
-            } else submit(activity, answer)
+            call(activity, "requirePin", flatpak(activity), ACTIVITY)
+            when (answer) {
+                "cancel" -> {
+                    val ask = prompt(activity)!!
+                    call(activity, "setPinAsk", null)
+                    (call(ask, "getOnCancel") as Function0<*>).invoke()
+                }
+                "supersede" -> call(activity, "supersedeUncommittedLaunch")
+                else -> submit(activity, answer)
+            }
             awaitWork()
-            assertNull(restore(activity))
-            assertNull(shadowOf(activity).nextStartedActivity)
+            assertNull(answer, waiting(activity))
             call(activity, "resumePinPrompt")
-            assertNull(prompt(activity))
+            assertNull(answer, prompt(activity))
+            assertEquals(answer, emptyList<List<String>>(), started(activity))
         }
     }
 
-    @Test fun ordinaryApprovalCannotRunAfterStopOrReplacement() {
+    @Test fun staleVerificationCannotLaunchAfterStopOrReplacement() {
         for (event in listOf("stopPinPrompt", "supersedeUncommittedLaunch")) {
             val activity = launcher()
-            var launches = 0
-            call(activity, "whenUnlocked", { launches++ })
+            call(activity, "requirePin", flatpak(activity), ACTIVITY)
             submit(activity, "2468")
             call(activity, event)
             awaitWork()
-            assertEquals(0, launches)
+            assertEquals(event, emptyList<List<String>>(), started(activity))
             assertNull(prompt(activity))
             assertNull(pending(activity))
         }
     }
 
-    @Test fun ordinaryPromptComesBackAfterStopAndRunsOnlyOnce() {
+    @Test fun launchLeftWaitingDoesNotStartWhenTheLockIsTurnedOff() {
         val activity = launcher()
-        var launches = 0
-        call(activity, "whenUnlocked", { launches++ })
+        call(activity, "requirePin", flatpak(activity), ACTIVITY)
         call(activity, "stopPinPrompt")
-        assertNull(prompt(activity))
+        assertTrue(DesktopLock.clear(activity, "2468"))
         call(activity, "resumePinPrompt")
-        submit(activity, "2468")
-        awaitWork()
-        assertEquals(1, launches)
-        call(activity, "resumePinPrompt")
+        assertNull(waiting(activity))
         assertNull(prompt(activity))
-        call(activity, "whenUnlocked", { launches++ })
-        call(activity, "supersedeUncommittedLaunch")
-        call(activity, "resumePinPrompt")
-        assertNull(prompt(activity))
-        assertEquals(1, launches)
+        assertEquals(emptyList<List<String>>(), started(activity))
     }
 
-    @Test fun ordinaryApprovalStillRunsAndSettingsAreUnchanged() {
+    @Test fun newLaunchReplacesAWaitingSwitch() {
         val activity = launcher()
-        var launches = 0
-        call(activity, "whenUnlocked", { launches++ })
+        call(activity, "askHandoff", request)
+        call(activity, "requirePin", flatpak(activity), ACTIVITY)
+        assertNull(pending(activity))
+        assertNotNull(waiting(activity))
+        call(activity, "askHandoff", request.copy(source = "next"))
+        assertNull(waiting(activity))
+        assertNotNull(pending(activity))
+    }
+
+    @Test fun approvedLaunchRunsAndSettingsAreUnchanged() {
+        val activity = launcher()
+        call(activity, "requirePin", flatpak(activity), ACTIVITY)
         submit(activity, "2468")
         awaitWork()
-        assertEquals(1, launches)
+        assertEquals(listOf(listOf("org.example.App")), started(activity))
         assertTrue(DesktopLock.enabled(activity))
         assertTrue(DesktopLock.matches(activity, "2468"))
         call(activity, "supersedeUncommittedLaunch")
-        assertEquals(1, launches)
+        assertEquals(emptyList<List<String>>(), started(activity))
     }
 
     @Test
@@ -190,13 +209,18 @@ class DesktopLockPromptTest {
 
     private fun prompt(activity: FrontEndActivity) = call(activity, "getPinAsk")
 
-    private fun restore(activity: FrontEndActivity): Any? =
-        FrontEndActivity::class.java.getDeclaredField("pendingRestore").apply { isAccessible = true }.get(activity)
+    private fun waiting(activity: FrontEndActivity): Any? =
+        FrontEndActivity::class.java.getDeclaredField("pendingLaunch").apply { isAccessible = true }.get(activity)
 
-    private fun reopened(activity: FrontEndActivity) = android.content.Intent(activity, SessionActivity::class.java)
+    private fun flatpak(activity: FrontEndActivity) = android.content.Intent(activity, SessionActivity::class.java)
         .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_RUN)
         .putExtra(SessionService.EXTRA_PROGRAM, com.droiddeck.launcher.runtime.FlatpakManager.LAUNCHER)
         .putExtra(SessionService.EXTRA_PROGRAM_ARGS, arrayOf("org.example.App"))
+
+    /** Program arguments of every session the launcher started, oldest first. */
+    private fun started(activity: FrontEndActivity): List<List<String>> =
+        generateSequence { shadowOf(activity).nextStartedActivity }
+            .map { it.getStringArrayExtra(SessionService.EXTRA_PROGRAM_ARGS)?.toList().orEmpty() }.toList()
 
     private fun submit(activity: FrontEndActivity, pin: String) {
         val ask = prompt(activity)!!
