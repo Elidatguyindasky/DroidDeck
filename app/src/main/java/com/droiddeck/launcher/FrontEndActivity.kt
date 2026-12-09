@@ -2099,6 +2099,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         pendingUnlock?.let { com.droiddeck.launcher.session.DesktopLock.decide(it.request, false) }
         pendingUnlock = null
         pendingRestore = null
+        pendingAction = null
     }
 
     private var soundtrackLaunch = false
@@ -2163,10 +2164,19 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun pinToast(@androidx.annotation.StringRes text: Int) =
         android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
 
+    private var pendingAction: (() -> Unit)? = null
+
     private fun whenUnlocked(action: () -> Unit) {
-        if (!com.droiddeck.launcher.session.DesktopLock.enabled(this)) return action()
-        pinAsk = PinAsk(R.string.desktop_lock_enter) { pin ->
-            pinWork({ com.droiddeck.launcher.session.DesktopLock.matches(this, pin) }) { matched ->
+        if (!com.droiddeck.launcher.session.DesktopLock.enabled(this)) {
+            pendingAction = null
+            return action()
+        }
+        pendingAction = action
+        val refuse = { if (pendingAction === action) pendingAction = null }
+        pinAsk = PinAsk(R.string.desktop_lock_enter, onCancel = refuse) { pin ->
+            pinWork({ com.droiddeck.launcher.session.DesktopLock.matches(this, pin) }, onFailure = refuse) { matched ->
+                if (pendingAction !== action) return@pinWork
+                pendingAction = null
                 if (matched) action() else pinToast(R.string.desktop_lock_wrong)
             }
         }
@@ -2181,6 +2191,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (!lock.enabled(this)) {
             pendingUnlock = null
             if (request.request != null) lock.decide(request.request, openApproved(request))
+            else if (request.source != null) switchFrom(request)
             return
         }
         pendingUnlock?.takeIf { it.request != request.request }?.let { lock.decide(it.request, false) }
@@ -2200,13 +2211,16 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                     if (lock.awaiting(request.request)) lock.decide(request.request, openApproved(request))
                 } else if (request.source == null) {
                     if (!SessionState.running && request.mode == SessionService.MODE_DESKTOP) openDesktopSession()
-                } else if (com.droiddeck.launcher.session.DesktopLock.currentSession(request.source, SessionState.sessionId, SessionState.running)) {
-                    // The ending session's activity starts the queued destination once teardown finishes, however long that takes.
-                    SessionState.queueRelaunch(request.session(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    SessionService.stop(this, request.source, relaunch = true)
-                }
+                } else switchFrom(request)
             }
         }
+    }
+
+    private fun switchFrom(request: com.droiddeck.launcher.session.DesktopLock.Handoff) {
+        if (!com.droiddeck.launcher.session.DesktopLock.currentSession(request.source, SessionState.sessionId, SessionState.running)) return
+        // The ending session starts the queued destination once teardown finishes, however long that takes.
+        SessionState.queueRelaunch(request.session(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        SessionService.stop(this, request.source, relaunch = true)
     }
 
     private fun toggleDesktopLock(on: Boolean) {
@@ -2607,7 +2621,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     private fun resumePinPrompt() {
-        pendingUnlock?.let(::askHandoff) ?: pendingRestore?.let(::askRestore)
+        pendingUnlock?.let(::askHandoff) ?: pendingRestore?.let(::askRestore) ?: pendingAction?.let(::whenUnlocked)
     }
 
     private fun stopPinPrompt() {

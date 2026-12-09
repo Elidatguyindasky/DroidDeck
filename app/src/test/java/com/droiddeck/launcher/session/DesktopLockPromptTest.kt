@@ -123,6 +123,25 @@ class DesktopLockPromptTest {
         }
     }
 
+    @Test fun ordinaryPromptComesBackAfterStopAndRunsOnlyOnce() {
+        val activity = launcher()
+        var launches = 0
+        call(activity, "whenUnlocked", { launches++ })
+        call(activity, "stopPinPrompt")
+        assertNull(prompt(activity))
+        call(activity, "resumePinPrompt")
+        submit(activity, "2468")
+        awaitWork()
+        assertEquals(1, launches)
+        call(activity, "resumePinPrompt")
+        assertNull(prompt(activity))
+        call(activity, "whenUnlocked", { launches++ })
+        call(activity, "supersedeUncommittedLaunch")
+        call(activity, "resumePinPrompt")
+        assertNull(prompt(activity))
+        assertEquals(1, launches)
+    }
+
     @Test fun ordinaryApprovalStillRunsAndSettingsAreUnchanged() {
         val activity = launcher()
         var launches = 0
