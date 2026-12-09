@@ -1712,7 +1712,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                 ?.let(com.droiddeck.launcher.input.DualScreen::builtIn) ?: true,
             onGameOnBottom = { on -> drawerOpen = false; putGameOnBottom(on) },
             sessionPanelsAvailable = true,
-            desktopAvailable = com.droiddeck.launcher.session.BottomDesktop.available(this@SessionActivity),
+            desktopAvailable = desktopPanelAvailable(),
             secondScreenDisplays = secondScreenDisplays,
             selectedSecondScreenDisplay = selectedSecondScreenDisplay,
             onHud = { on -> SessionPrefs.setHudEnabled(this@SessionActivity, on); hudOn = on; hud.refresh() },
@@ -4979,8 +4979,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     }
 
     private fun bottomScreenPicker(mode: SecondScreenMode) = com.droiddeck.launcher.ui.ScreenPicker(
-        com.droiddeck.launcher.ui.secondScreenModes(false, SessionState.deckPad, true,
-            com.droiddeck.launcher.session.BottomDesktop.available(this@SessionActivity)),
+        com.droiddeck.launcher.ui.secondScreenModes(false, SessionState.deckPad, true, desktopPanelAvailable()),
         mode, ::pickSecondScreenMode, onMenu = ::pickMenuMode,
     )
 
@@ -5486,9 +5485,15 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun availablePanel(mode: SecondScreenMode): SecondScreenMode =
         if (mode == SecondScreenMode.DESKTOP && !com.droiddeck.launcher.session.BottomDesktop.available(this)) openingSurface() else mode
 
+    // Both pickers read this during composition, so they redraw when the lock may have changed even if the panel stays put.
+    private var desktopLockChanges by mutableIntStateOf(0)
+
+    private fun desktopPanelAvailable(): Boolean = desktopLockChanges.let { com.droiddeck.launcher.session.BottomDesktop.available(this) }
+
     private val desktopLockListener: () -> Unit = { runOnUiThread { if (started) refreshAvailablePanel() } }
 
     private fun refreshAvailablePanel() {
+        desktopLockChanges++
         val mode = availablePanel(secondScreenMode)
         if (mode == secondScreenMode) return
         panelMode(mode)
