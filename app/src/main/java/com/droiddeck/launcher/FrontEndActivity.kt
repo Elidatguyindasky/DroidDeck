@@ -946,9 +946,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     private fun readGameIntent(request: Intent) {
         com.droiddeck.launcher.session.DesktopLock.handoff(request)?.let(::askHandoff)
-        com.droiddeck.launcher.session.DesktopLock.unpark(request)?.let { launch ->
-            whenUnlocked { if (!SessionState.running) startActivity(launch) }
-        }
+        com.droiddeck.launcher.session.DesktopLock.unpark(request)?.let(::askRestore)
         request.getStringExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV)?.let { navRequest = it; request.removeExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV) }
         request.data?.takeIf { it.scheme == "droiddeck" && it.host == "settings" }?.let { uri ->
             val section = uri.pathSegments.firstOrNull()
@@ -2047,6 +2045,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             restoreCompatLaunch(state)
             pendingSwitch = savedIntent(state, KEY_PENDING_SWITCH)
             restorePendingUnlock(state)
+            savedIntent(state, KEY_PENDING_RESTORE)?.let(::askRestore)
             savedIntent(state, KEY_SWITCHING_TO)?.let { awaitSessionEnd(it, state.getLong(KEY_SWITCH_DEADLINE)) }
         }
 
@@ -2099,6 +2098,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         pinAsk = null
         pendingUnlock?.let { com.droiddeck.launcher.session.DesktopLock.decide(it.request, false) }
         pendingUnlock = null
+        pendingRestore = null
     }
 
     private var soundtrackLaunch = false
@@ -2108,7 +2108,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private val battleNetHook: (List<String>) -> Unit = { args -> openBattleNet(args) }
 
     private fun startSteamAtStartupIfEnabled(cold: Boolean = false) {
-        if (soundtrackLaunch || pendingUnlock != null || intent.getBooleanExtra(EXTRA_RESTARTED, false)) return
+        if (soundtrackLaunch || pendingUnlock != null || pendingRestore != null || intent.getBooleanExtra(EXTRA_RESTARTED, false)) return
         if (intent.action != Intent.ACTION_MAIN && !(cold && intent.action == null)) return
         if (isFinishing || isDestroyed) return
         when (SessionPrefs.startupSession(this)) {
@@ -2138,6 +2138,27 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
     private var desktopLock by mutableStateOf(false)
     private var pendingUnlock: com.droiddeck.launcher.session.DesktopLock.Handoff? = null
+    private var pendingRestore: Intent? = null
+
+    /** A session launch reopened from recents waits here until its PIN prompt is answered. */
+    private fun askRestore(launch: Intent) {
+        val lock = com.droiddeck.launcher.session.DesktopLock
+        if (!lock.enabled(this)) {
+            pendingRestore = null
+            if (!SessionState.running) startActivity(launch)
+            return
+        }
+        pendingRestore = launch
+        val refuse = { if (pendingRestore === launch) pendingRestore = null }
+        pinAsk = PinAsk(R.string.desktop_lock_enter, onCancel = refuse) { pin ->
+            pinWork({ lock.matches(this, pin) }, onFailure = refuse) { matched ->
+                if (pendingRestore !== launch) return@pinWork
+                pendingRestore = null
+                if (!matched) pinToast(R.string.desktop_lock_wrong)
+                else if (!SessionState.running) startActivity(launch)
+            }
+        }
+    }
 
     private fun pinToast(@androidx.annotation.StringRes text: Int) =
         android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_SHORT).show()
@@ -2586,7 +2607,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     private fun resumePinPrompt() {
-        pendingUnlock?.let(::askHandoff)
+        pendingUnlock?.let(::askHandoff) ?: pendingRestore?.let(::askRestore)
     }
 
     private fun stopPinPrompt() {
@@ -2617,6 +2638,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         if (slowUsbNever) SessionPrefs.setSlowUsbWarningOff(this)
         saveCompatLaunch(outState)
         pendingSwitch?.let { outState.putParcelable(KEY_PENDING_SWITCH, it) }
+        pendingRestore?.let { outState.putParcelable(KEY_PENDING_RESTORE, it) }
         pendingUnlock?.let {
             outState.putString(KEY_UNLOCK_MODE, it.mode)
             outState.putString(KEY_UNLOCK_UI, it.ui)
@@ -4043,6 +4065,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         private const val KEY_UNLOCK_SOURCE = "desktop_unlock_source"
         private const val KEY_UNLOCK_URL = "desktop_unlock_url"
         private const val KEY_UNLOCK_REQUEST = "desktop_unlock_request"
+        private const val KEY_PENDING_RESTORE = "desktop_unlock_restore"
         private val SESSION_ENDED = setOf(SessionPhase.IDLE, SessionPhase.FAILED)
         private val ZIP_EXT = listOf("zip")
         private val EXPERIMENTAL_PROTON_EXT = listOf("zip", "7z", "tar", "gz", "xz", "zst", "bz2", "tgz", "txz", "tbz2", "tzst")

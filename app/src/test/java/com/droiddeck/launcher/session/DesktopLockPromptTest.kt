@@ -74,6 +74,41 @@ class DesktopLockPromptTest {
         assertTrue(DesktopLock.matches(activity, "2468"))
     }
 
+    @Test fun reopenedLaunchWaitsAcrossStopAndStartsUnchangedAfterPin() {
+        val activity = launcher()
+        val launch = reopened(activity)
+        call(activity, "askRestore", launch)
+        call(activity, "stopPinPrompt")
+        assertNull(prompt(activity))
+        assertSame(launch, restore(activity))
+        val state = Bundle()
+        call(activity, "saveLauncherState", state)
+        assertFalse(state.keySet().any { state.get(it)?.toString()?.contains("2468") == true })
+        call(activity, "resumePinPrompt")
+        submit(activity, "2468")
+        awaitWork()
+        assertNull(restore(activity))
+        val started = shadowOf(activity).nextStartedActivity
+        assertEquals(listOf("org.example.App"), started?.getStringArrayExtra(SessionService.EXTRA_PROGRAM_ARGS)?.toList())
+    }
+
+    @Test fun reopenedLaunchIsDroppedWhenRefused() {
+        for (answer in listOf("cancel", "0000")) {
+            val activity = launcher()
+            call(activity, "askRestore", reopened(activity))
+            if (answer == "cancel") {
+                val ask = prompt(activity)!!
+                call(activity, "setPinAsk", null)
+                (call(ask, "getOnCancel") as Function0<*>).invoke()
+            } else submit(activity, answer)
+            awaitWork()
+            assertNull(restore(activity))
+            assertNull(shadowOf(activity).nextStartedActivity)
+            call(activity, "resumePinPrompt")
+            assertNull(prompt(activity))
+        }
+    }
+
     @Test fun ordinaryApprovalCannotRunAfterStopOrReplacement() {
         for (event in listOf("stopPinPrompt", "supersedeUncommittedLaunch")) {
             val activity = launcher()
@@ -135,6 +170,14 @@ class DesktopLockPromptTest {
         FrontEndActivity::class.java.getDeclaredField("pendingUnlock").apply { isAccessible = true }.get(activity)
 
     private fun prompt(activity: FrontEndActivity) = call(activity, "getPinAsk")
+
+    private fun restore(activity: FrontEndActivity): Any? =
+        FrontEndActivity::class.java.getDeclaredField("pendingRestore").apply { isAccessible = true }.get(activity)
+
+    private fun reopened(activity: FrontEndActivity) = android.content.Intent(activity, SessionActivity::class.java)
+        .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_RUN)
+        .putExtra(SessionService.EXTRA_PROGRAM, com.droiddeck.launcher.runtime.FlatpakManager.LAUNCHER)
+        .putExtra(SessionService.EXTRA_PROGRAM_ARGS, arrayOf("org.example.App"))
 
     private fun submit(activity: FrontEndActivity, pin: String) {
         val ask = prompt(activity)!!
