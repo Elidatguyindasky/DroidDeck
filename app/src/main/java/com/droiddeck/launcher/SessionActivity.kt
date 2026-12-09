@@ -5493,6 +5493,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (mode == secondScreenMode) return
         panelMode(mode)
         secondScreenPresentation?.showMode(mode)
+        updateKeyboardRoute()
     }
 
     private fun panelMode(requested: SecondScreenMode) {

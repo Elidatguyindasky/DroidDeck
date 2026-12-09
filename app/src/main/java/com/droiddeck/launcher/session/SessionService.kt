@@ -2369,7 +2369,12 @@ class SessionService : Service() {
                 com.droiddeck.launcher.glasses.Glasses.cancelSteamVrStart()
                 com.droiddeck.launcher.glasses.Glasses.setVrActive(false)
                 com.droiddeck.launcher.glasses.Glasses.set3dForVr(false)
+                val screen = SessionState.endListener
                 SessionState.notifyEnded(status)
+                // A PIN prompt opened over the session closes its activity, which otherwise starts the queued destination.
+                if (screen == null && status == 0) SessionState.takeRelaunch()?.let {
+                    startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             } finally {
