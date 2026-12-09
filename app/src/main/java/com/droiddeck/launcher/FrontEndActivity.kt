@@ -946,6 +946,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     private fun readGameIntent(request: Intent) {
         com.droiddeck.launcher.session.DesktopLock.handoff(request)?.let(::askHandoff)
+        com.droiddeck.launcher.session.DesktopLock.unpark(request)?.let { launch ->
+            whenUnlocked { if (!SessionState.running) startActivity(launch) }
+        }
         request.getStringExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV)?.let { navRequest = it; request.removeExtra(com.droiddeck.launcher.stores.download.StoreDownloadService.EXTRA_NAV) }
         request.data?.takeIf { it.scheme == "droiddeck" && it.host == "settings" }?.let { uri ->
             val section = uri.pathSegments.firstOrNull()
@@ -2175,9 +2178,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 } else if (request.request != null) {
                     if (lock.awaiting(request.request)) lock.decide(request.request, openApproved(request))
                 } else if (request.source == null) {
-                    if (!SessionState.running) {
-                        if (request.mode == SessionService.MODE_DESKTOP) openDesktopSession() else startSession(request.session(this))
-                    }
+                    if (!SessionState.running && request.mode == SessionService.MODE_DESKTOP) openDesktopSession()
                 } else if (com.droiddeck.launcher.session.DesktopLock.currentSession(request.source, SessionState.sessionId, SessionState.running)) {
                     // The ending session's activity starts the queued destination once teardown finishes, however long that takes.
                     SessionState.queueRelaunch(request.session(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

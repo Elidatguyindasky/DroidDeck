@@ -15,6 +15,12 @@ object DesktopLock {
     const val EXTRA_UNLOCK_URL = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_URL"
     const val EXTRA_UNLOCK_SOURCE = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_SOURCE"
     const val EXTRA_UNLOCK_REQUEST = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_REQUEST"
+    private const val EXTRA_UNLOCK_TOKEN = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_TOKEN"
+    private const val EXTRA_UNLOCK_RESTORE = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_RESTORE"
+
+    // FrontEndActivity is exported; only prompts this process issued may reach it.
+    private val issued = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val parked = java.util.concurrent.ConcurrentHashMap<String, Intent>()
     private const val PREFS = "desktop_lock"
     private const val SALT = "salt"
     private const val HASH = "hash"
@@ -29,6 +35,7 @@ object DesktopLock {
             .putExtra(EXTRA_UNLOCK_URL, url)
             .putExtra(EXTRA_UNLOCK_SOURCE, source)
             .putExtra(EXTRA_UNLOCK_REQUEST, request)
+            .putExtra(EXTRA_UNLOCK_TOKEN, java.util.UUID.randomUUID().toString().also { issued.add(it) })
 
         fun session(context: Context): Intent {
             val next = Intent(context, com.droiddeck.launcher.SessionActivity::class.java)
@@ -53,13 +60,29 @@ object DesktopLock {
         val found = handoff(intent.getStringExtra(EXTRA_UNLOCK_MODE), intent.getStringExtra(EXTRA_UNLOCK_UI), intent.getStringExtra(EXTRA_UNLOCK_URL))
         val source = intent.getStringExtra(EXTRA_UNLOCK_SOURCE)
         val request = intent.getStringExtra(EXTRA_UNLOCK_REQUEST)
+        val trusted = intent.getStringExtra(EXTRA_UNLOCK_TOKEN)?.let { issued.remove(it) } == true
+        intent.removeExtra(EXTRA_UNLOCK_TOKEN)
         intent.removeExtra(EXTRA_UNLOCK_SOURCE)
         intent.removeExtra(EXTRA_UNLOCK_REQUEST)
         intent.removeExtra(EXTRA_UNLOCK_MODE)
         intent.removeExtra(EXTRA_UNLOCK_UI)
         intent.removeExtra(EXTRA_UNLOCK_URL)
-        return found?.copy(source = source, request = request)
+        return found?.takeIf { trusted }?.copy(source = source, request = request)
     }
+
+    /** Keeps a restored session launch in this process and marks [into] to start it after the PIN. */
+    fun park(launch: Intent, into: Intent): Intent =
+        into.putExtra(EXTRA_UNLOCK_RESTORE, java.util.UUID.randomUUID().toString().also { parked[it] = launch })
+
+    fun unpark(intent: Intent): Intent? {
+        val token = intent.getStringExtra(EXTRA_UNLOCK_RESTORE) ?: return null
+        intent.removeExtra(EXTRA_UNLOCK_RESTORE)
+        return parked.remove(token)
+    }
+
+    /** Launches the launcher only opens after the PIN: desktop sessions and the user's own scripts, AppImages and Flatpaks. */
+    fun protectedLaunch(enabled: Boolean, mode: String?, ui: String?, program: String?): Boolean =
+        enabled && (entersDesktop(mode, ui) || mode == SessionService.MODE_RUN && com.droiddeck.launcher.runtime.UserApps.launches(program))
 
     private val waiting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val decisions = java.util.concurrent.ConcurrentHashMap<String, Boolean>()

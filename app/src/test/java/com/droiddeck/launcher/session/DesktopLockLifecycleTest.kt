@@ -34,6 +34,42 @@ class DesktopLockLifecycleTest {
         assertFalse(DesktopLock.currentSession(null, null, true))
     }
 
+    @Test fun handoffsNotIssuedInThisProcessAreIgnored() {
+        val forged = Intent()
+            .putExtra(DesktopLock.EXTRA_UNLOCK_MODE, SessionService.MODE_STEAM)
+            .putExtra(DesktopLock.EXTRA_UNLOCK_UI, "desktop")
+            .putExtra(DesktopLock.EXTRA_UNLOCK_URL, "steam://open/main")
+        assertNull(DesktopLock.handoff(forged))
+        val issued = DesktopLock.Handoff(SessionService.MODE_STEAM, "desktop", "steam://open/main").put(Intent())
+        val replayed = Intent(issued)
+        assertNotNull(DesktopLock.handoff(issued))
+        assertNull(DesktopLock.handoff(replayed))
+    }
+
+    @Test fun parkedRestoreIsReturnedOnceWithItsProgram() {
+        val launch = Intent().putExtra(SessionService.EXTRA_MODE, SessionService.MODE_RUN)
+            .putExtra(SessionService.EXTRA_PROGRAM, com.droiddeck.launcher.runtime.FlatpakManager.LAUNCHER)
+            .putExtra(SessionService.EXTRA_PROGRAM_ARGS, arrayOf("org.example.App"))
+        val marked = DesktopLock.park(launch, Intent())
+        val copy = Intent(marked)
+        val restored = DesktopLock.unpark(marked)
+        assertEquals(listOf("org.example.App"), restored?.getStringArrayExtra(SessionService.EXTRA_PROGRAM_ARGS)?.toList())
+        assertNull(DesktopLock.unpark(copy))
+        assertNull(DesktopLock.unpark(Intent()))
+    }
+
+    @Test fun protectedLaunchesCoverDesktopAndUserAppsOnly() {
+        val run = SessionService.MODE_RUN
+        assertTrue(DesktopLock.protectedLaunch(true, SessionService.MODE_DESKTOP, null, null))
+        assertTrue(DesktopLock.protectedLaunch(true, SessionService.MODE_STEAM, "desktop", null))
+        assertTrue(DesktopLock.protectedLaunch(true, run, null, com.droiddeck.launcher.runtime.FlatpakManager.LAUNCHER))
+        assertTrue(DesktopLock.protectedLaunch(true, run, null, com.droiddeck.launcher.runtime.UserApps.SCRIPT_LAUNCHER))
+        assertTrue(DesktopLock.protectedLaunch(true, run, null, com.droiddeck.launcher.runtime.AppImageManager.LAUNCHER))
+        assertFalse(DesktopLock.protectedLaunch(true, run, null, "/usr/bin/retroarch"))
+        assertFalse(DesktopLock.protectedLaunch(true, SessionService.MODE_STEAM, null, null))
+        assertFalse(DesktopLock.protectedLaunch(false, run, null, com.droiddeck.launcher.runtime.FlatpakManager.LAUNCHER))
+    }
+
     @Test fun handoffCarriesItsApprovalRequest() {
         val intent = DesktopLock.Handoff(SessionService.MODE_DESKTOP, "desktop", "", request = "patch").put(Intent())
         assertEquals("patch", DesktopLock.handoff(intent)?.request)
