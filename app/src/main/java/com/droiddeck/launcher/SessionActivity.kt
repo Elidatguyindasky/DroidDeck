@@ -898,6 +898,20 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             finish()
             return
         }
+        val restored = savedInstanceState != null || (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        val lock = com.droiddeck.launcher.session.DesktopLock
+        if (!SessionState.running && SessionState.phase in setOf(SessionPhase.IDLE, SessionPhase.FAILED) && restored &&
+                lock.requiresUnlock(lock.enabled(this),
+                intent.getStringExtra(SessionService.EXTRA_MODE), intent.getStringExtra(SessionService.EXTRA_STEAM_UI))) {
+            // Recents and process restore bypass the launcher's PIN check, so a new desktop guest asks there first.
+            runtimeRemovalBlocked = true
+            lock.handoff(intent.getStringExtra(SessionService.EXTRA_MODE),
+                intent.getStringExtra(SessionService.EXTRA_STEAM_UI) ?: "desktop", intent.getStringExtra(SessionService.EXTRA_STEAM_URL))
+                ?.let { startActivity(it.put(Intent(this, FrontEndActivity::class.java))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
+            finish()
+            return
+        }
         if (savedInstanceState == null && !SessionState.running && !com.droiddeck.launcher.stores.steam.SteamStore.downloading()) {
             // The Steam client signs in itself; the store's own sign-in must not overlap it.
             Thread({ com.droiddeck.launcher.stores.steam.SteamEngine.forget() }, "steam-store-signout").start()
