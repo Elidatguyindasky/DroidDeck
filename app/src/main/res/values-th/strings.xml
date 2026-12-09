@@ -4182,4 +4182,11 @@
     </plurals>
     <string name="shader_prep_failed">ล้มเหลว: %1$s</string>
     <string name="shader_prep_clear">ล้างแคชเชเดอร์</string>
+    <string name="desktop_lock">ล็อกเดสก์ท็อปด้วย PIN</string>
+    <string name="desktop_lock_new">PIN ใหม่ (4–8 หลัก)</string>
+    <string name="desktop_lock_confirm">ยืนยัน PIN</string>
+    <string name="desktop_lock_enter">ป้อน PIN</string>
+    <string name="desktop_lock_wrong">PIN ไม่ถูกต้อง</string>
+    <string name="desktop_lock_invalid">ใช้ตัวเลข 4 ถึง 8 หลัก</string>
+    <string name="desktop_lock_mismatch">PIN ไม่ตรงกัน</string>
 </resources>

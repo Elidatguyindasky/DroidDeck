@@ -4253,4 +4253,11 @@
     </plurals>
     <string name="shader_prep_failed">Échec : %1$s</string>
     <string name="shader_prep_clear">Vider le cache des shaders</string>
+    <string name="desktop_lock">Verrouillage du bureau par code PIN</string>
+    <string name="desktop_lock_new">Nouveau code PIN (4 à 8 chiffres)</string>
+    <string name="desktop_lock_confirm">Confirmer le code PIN</string>
+    <string name="desktop_lock_enter">Saisir le code PIN</string>
+    <string name="desktop_lock_wrong">Code PIN incorrect</string>
+    <string name="desktop_lock_invalid">Utilisez 4 à 8 chiffres</string>
+    <string name="desktop_lock_mismatch">Les codes PIN ne correspondent pas</string>
 </resources>

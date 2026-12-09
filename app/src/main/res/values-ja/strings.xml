@@ -4182,4 +4182,11 @@
     </plurals>
     <string name="shader_prep_failed">失敗: %1$s</string>
     <string name="shader_prep_clear">シェーダーキャッシュを消去</string>
+    <string name="desktop_lock">デスクトップの PIN ロック</string>
+    <string name="desktop_lock_new">新しい PIN（4～8 桁）</string>
+    <string name="desktop_lock_confirm">PIN を確認</string>
+    <string name="desktop_lock_enter">PIN を入力</string>
+    <string name="desktop_lock_wrong">PIN が違います</string>
+    <string name="desktop_lock_invalid">4～8 桁の数字を使用してください</string>
+    <string name="desktop_lock_mismatch">PIN が一致しません</string>
 </resources>

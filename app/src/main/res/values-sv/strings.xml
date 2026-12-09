@@ -4213,4 +4213,11 @@
     </plurals>
     <string name="shader_prep_failed">Misslyckades: %1$s</string>
     <string name="shader_prep_clear">Rensa shadercache</string>
+    <string name="desktop_lock">PIN-lås för skrivbordet</string>
+    <string name="desktop_lock_new">Ny PIN (4–8 siffror)</string>
+    <string name="desktop_lock_confirm">Bekräfta PIN</string>
+    <string name="desktop_lock_enter">Ange PIN</string>
+    <string name="desktop_lock_wrong">Fel PIN</string>
+    <string name="desktop_lock_invalid">Använd 4 till 8 siffror</string>
+    <string name="desktop_lock_mismatch">PIN-koderna matchar inte</string>
 </resources>
