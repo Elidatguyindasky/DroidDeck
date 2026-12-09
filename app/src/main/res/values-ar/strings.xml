@@ -4377,4 +4377,11 @@
     </plurals>
     <string name="shader_prep_failed">فشل: %1$s</string>
     <string name="shader_prep_clear">مسح ذاكرة المظللات المؤقتة</string>
+    <string name="desktop_lock">قفل سطح المكتب برمز PIN</string>
+    <string name="desktop_lock_new">رمز PIN جديد (4–8 أرقام)</string>
+    <string name="desktop_lock_confirm">تأكيد رمز PIN</string>
+    <string name="desktop_lock_enter">أدخل رمز PIN</string>
+    <string name="desktop_lock_wrong">رمز PIN خاطئ</string>
+    <string name="desktop_lock_invalid">استخدم من 4 إلى 8 أرقام</string>
+    <string name="desktop_lock_mismatch">رمزا PIN غير متطابقين</string>
 </resources>

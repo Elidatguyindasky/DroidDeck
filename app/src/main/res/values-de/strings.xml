@@ -4213,4 +4213,11 @@
     </plurals>
     <string name="shader_prep_failed">Fehlgeschlagen: %1$s</string>
     <string name="shader_prep_clear">Shader-Cache löschen</string>
+    <string name="desktop_lock">Desktop-PIN-Sperre</string>
+    <string name="desktop_lock_new">Neue PIN (4–8 Ziffern)</string>
+    <string name="desktop_lock_confirm">PIN bestätigen</string>
+    <string name="desktop_lock_enter">PIN eingeben</string>
+    <string name="desktop_lock_wrong">Falsche PIN</string>
+    <string name="desktop_lock_invalid">4 bis 8 Ziffern verwenden</string>
+    <string name="desktop_lock_mismatch">PINs stimmen nicht überein</string>
 </resources>

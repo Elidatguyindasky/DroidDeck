@@ -4295,4 +4295,11 @@
     </plurals>
     <string name="shader_prep_failed">Niepowodzenie: %1$s</string>
     <string name="shader_prep_clear">Wyczyść pamięć podręczną shaderów</string>
+    <string name="desktop_lock">Blokada pulpitu kodem PIN</string>
+    <string name="desktop_lock_new">Nowy PIN (4–8 cyfr)</string>
+    <string name="desktop_lock_confirm">Potwierdź PIN</string>
+    <string name="desktop_lock_enter">Wpisz PIN</string>
+    <string name="desktop_lock_wrong">Nieprawidłowy PIN</string>
+    <string name="desktop_lock_invalid">Użyj od 4 do 8 cyfr</string>
+    <string name="desktop_lock_mismatch">Kody PIN nie są zgodne</string>
 </resources>

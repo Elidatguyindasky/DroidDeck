@@ -4213,4 +4213,11 @@
     </plurals>
     <string name="shader_prep_failed">Mislyktes: %1$s</string>
     <string name="shader_prep_clear">Tøm shader-hurtigbuffer</string>
+    <string name="desktop_lock">PIN-lås for skrivebordet</string>
+    <string name="desktop_lock_new">Ny PIN (4–8 sifre)</string>
+    <string name="desktop_lock_confirm">Bekreft PIN</string>
+    <string name="desktop_lock_enter">Skriv inn PIN</string>
+    <string name="desktop_lock_wrong">Feil PIN</string>
+    <string name="desktop_lock_invalid">Bruk 4 til 8 sifre</string>
+    <string name="desktop_lock_mismatch">PIN-kodene samsvarer ikke</string>
 </resources>

@@ -4620,4 +4620,11 @@
     </plurals>
     <string name="shader_prep_failed">Failed: %1$s</string>
     <string name="shader_prep_clear">Clear shader cache</string>
+    <string name="desktop_lock">Desktop PIN lock</string>
+    <string name="desktop_lock_new">New PIN (4–8 digits)</string>
+    <string name="desktop_lock_confirm">Confirm PIN</string>
+    <string name="desktop_lock_enter">Enter PIN</string>
+    <string name="desktop_lock_wrong">Wrong PIN</string>
+    <string name="desktop_lock_invalid">Use 4 to 8 digits</string>
+    <string name="desktop_lock_mismatch">PINs do not match</string>
 </resources>

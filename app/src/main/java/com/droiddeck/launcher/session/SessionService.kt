@@ -234,8 +234,10 @@ class SessionService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_STOP -> {
+                if (intent.hasExtra(DesktopLock.EXTRA_UNLOCK_SOURCE) &&
+                    !DesktopLock.currentSession(intent.getStringExtra(DesktopLock.EXTRA_UNLOCK_SOURCE), SessionState.sessionId, SessionState.running)) return START_NOT_STICKY
                 Log.i(TAG, "stop requested from the notification")
-                stopSession(0)
+                stopSession(0, relaunch = intent.getBooleanExtra(EXTRA_RELAUNCH, false))
                 return START_NOT_STICKY
             }
             ACTION_PIP_BEGIN -> {
@@ -2074,6 +2076,16 @@ class SessionService : Service() {
                     .putExtra(EXTRA_STEAM_UI, ui)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (url.isNotEmpty()) next.putExtra(EXTRA_STEAM_URL, url)
+                if (DesktopLock.requiresUnlock(DesktopLock.enabled(this@SessionService), session, ui)) {
+                    val unlock = DesktopLock.handoff(session, ui, url)?.copy(source = SessionState.sessionId) ?: return
+                    val home = unlock.put(Intent(this@SessionService, com.droiddeck.launcher.FrontEndActivity::class.java))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        if (gen != sessionGen || !SessionState.running) return@post
+                        startActivity(home)
+                    }
+                    return
+                }
                 SessionState.queueRelaunch(next)
                 android.os.Handler(android.os.Looper.getMainLooper()).post { stopSession(0, relaunch = true) }
             }
@@ -2357,7 +2369,12 @@ class SessionService : Service() {
                 com.droiddeck.launcher.glasses.Glasses.cancelSteamVrStart()
                 com.droiddeck.launcher.glasses.Glasses.setVrActive(false)
                 com.droiddeck.launcher.glasses.Glasses.set3dForVr(false)
+                val screen = SessionState.endListener
                 SessionState.notifyEnded(status)
+                // A PIN prompt opened over the session closes its activity, which otherwise starts the queued destination.
+                if (screen == null && status == 0) SessionState.takeRelaunch()?.let {
+                    startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             } finally {
@@ -2741,6 +2758,7 @@ class SessionService : Service() {
         private const val CHANNEL_ID = "session"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.droiddeck.launcher.STOP_SESSION"
+        private const val EXTRA_RELAUNCH = "com.droiddeck.launcher.extra.STOP_RELAUNCH"
         const val ACTION_RESUME = "com.droiddeck.launcher.RESUME_SESSION"
         const val ACTION_SUSPEND_NOW = "com.droiddeck.launcher.SUSPEND_NOW"
         private const val ACTION_PAUSE_NOW = "com.droiddeck.launcher.PAUSE_NOW"
@@ -2822,7 +2840,15 @@ class SessionService : Service() {
             else context.startService(intent)
         }
 
-        fun stop(context: Context) {
+        fun stop(context: Context, source: String? = null, relaunch: Boolean = false) {
+            if (source != null) {
+                if (DesktopLock.currentSession(source, SessionState.sessionId, SessionState.running)) {
+                    context.startService(Intent(context, SessionService::class.java).setAction(ACTION_STOP)
+                        .putExtra(DesktopLock.EXTRA_UNLOCK_SOURCE, source)
+                        .putExtra(EXTRA_RELAUNCH, relaunch))
+                } else if (relaunch) SessionState.clearRelaunch()
+                return
+            }
             if (!SessionState.running) {
                 SessionState.stopRequested = true
                 SessionState.installCancellation?.cancel()

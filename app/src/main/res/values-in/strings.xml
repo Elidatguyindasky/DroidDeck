@@ -4182,4 +4182,11 @@
     </plurals>
     <string name="shader_prep_failed">Gagal: %1$s</string>
     <string name="shader_prep_clear">Hapus cache shader</string>
+    <string name="desktop_lock">Kunci PIN desktop</string>
+    <string name="desktop_lock_new">PIN baru (4–8 digit)</string>
+    <string name="desktop_lock_confirm">Konfirmasi PIN</string>
+    <string name="desktop_lock_enter">Masukkan PIN</string>
+    <string name="desktop_lock_wrong">PIN salah</string>
+    <string name="desktop_lock_invalid">Gunakan 4 sampai 8 digit</string>
+    <string name="desktop_lock_mismatch">PIN tidak cocok</string>
 </resources>

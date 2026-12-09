@@ -100,8 +100,15 @@ object BottomDesktop {
         synchronized(launchLock) { if (stillCurrent()) launch = prepared }
     }
 
-    fun available(): Boolean =
-        launch?.installed == true && SessionState.running && SessionState.mode != SessionService.MODE_DESKTOP
+    init {
+        DesktopLock.addListener {
+            main.post { appContext?.let { if (DesktopLock.enabled(it)) stop(it) } }
+        }
+    }
+
+    fun available(context: android.content.Context): Boolean =
+        launch?.installed == true && SessionState.running && SessionState.mode != SessionService.MODE_DESKTOP &&
+            !DesktopLock.enabled(context)
 
     fun outputSizeFor(width: Int, height: Int, fullResolution: Boolean = false): Pair<Int, Int> =
         desktopOutputSize(width, height, fullResolution, TARGET_SHORT_SIDE)
@@ -140,6 +147,10 @@ object BottomDesktop {
         val current = launch
         if (current == null || !SessionState.running) {
             setState(State.FAILED)
+            return
+        }
+        if (DesktopLock.enabled(context)) {
+            stop(context)
             return
         }
         if (owner != -1 && owner != current.generation) stop(context, owner)
@@ -307,6 +318,10 @@ object BottomDesktop {
         val current = launch
         if (current == null || !SessionState.running || current.generation != owner) {
             setState(State.FAILED)
+            return
+        }
+        if (DesktopLock.enabled(context)) {
+            stop(context)
             return
         }
         // A freeze collects its helpers once, when it begins; a guest started after that would run on unfrozen.

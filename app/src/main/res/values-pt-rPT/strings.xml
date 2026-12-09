@@ -4253,4 +4253,11 @@
     </plurals>
     <string name="shader_prep_failed">Falhou: %1$s</string>
     <string name="shader_prep_clear">Limpar cache de shaders</string>
+    <string name="desktop_lock">Bloqueio do ambiente de trabalho por PIN</string>
+    <string name="desktop_lock_new">Novo PIN (4–8 dígitos)</string>
+    <string name="desktop_lock_confirm">Confirmar PIN</string>
+    <string name="desktop_lock_enter">Introduza o PIN</string>
+    <string name="desktop_lock_wrong">PIN incorreto</string>
+    <string name="desktop_lock_invalid">Utilize 4 a 8 dígitos</string>
+    <string name="desktop_lock_mismatch">Os PIN não coincidem</string>
 </resources>
