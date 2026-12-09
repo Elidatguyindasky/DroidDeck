@@ -34,6 +34,20 @@ class DesktopLockLifecycleTest {
         assertFalse(DesktopLock.currentSession(null, null, true))
     }
 
+    @Test fun listenersHearTheLockTurnOnAndOff() {
+        val context = RuntimeEnvironment.getApplication()
+        val heard = mutableListOf<Boolean>()
+        val listener = { heard.add(DesktopLock.enabled(context)); Unit }
+        DesktopLock.addListener(listener)
+        try {
+            assertTrue(DesktopLock.set(context, "2468"))
+            assertTrue(DesktopLock.clear(context, "2468"))
+        } finally {
+            DesktopLock.removeListener(listener)
+        }
+        assertEquals(listOf(true, false), heard)
+    }
+
     @Test fun unavailableDesktopFallsBackWithoutChangingSavedChoice() {
         val remembered = SecondScreenMode.DESKTOP.id
         assertEquals(SecondScreenMode.MENU, SecondScreenMode.opening(remembered, true, bottomDesktop = false))

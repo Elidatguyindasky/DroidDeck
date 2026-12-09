@@ -5486,6 +5486,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private fun availablePanel(mode: SecondScreenMode): SecondScreenMode =
         if (mode == SecondScreenMode.DESKTOP && !com.droiddeck.launcher.session.BottomDesktop.available(this)) openingSurface() else mode
 
+    private val desktopLockListener: () -> Unit = { runOnUiThread { if (started) refreshAvailablePanel() } }
+
     private fun refreshAvailablePanel() {
         val mode = availablePanel(secondScreenMode)
         if (mode == secondScreenMode) return
@@ -6610,6 +6612,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         if (runtimeRemovalBlocked) return
         started = true
         if (::hud.isInitialized) hud.setBackgrounded(false)
+        com.droiddeck.launcher.session.DesktopLock.addListener(desktopLockListener)
         refreshActivityDisplayId()
         displayManager.registerDisplayListener(displayListener, Handler(Looper.getMainLooper()))
         com.droiddeck.launcher.input.DualScreen.watchTaken(bottomScreenListener)
@@ -6640,6 +6643,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     override fun onStop() {
         if (runtimeRemovalBlocked) { super.onStop(); return }
         started = false
+        com.droiddeck.launcher.session.DesktopLock.removeListener(desktopLockListener)
         if (::hud.isInitialized) hud.setBackgrounded(true)
         updateHandCamera()
         displayManager.unregisterDisplayListener(displayListener)

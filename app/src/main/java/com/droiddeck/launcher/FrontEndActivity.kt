@@ -2159,9 +2159,12 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
                 if (pendingUnlock !== request) return@pinWork
                 pendingUnlock = null
                 if (!matched) pinToast(R.string.desktop_lock_wrong)
-                else if (com.droiddeck.launcher.session.DesktopLock.currentSession(request.source, SessionState.sessionId, SessionState.running)) {
-                    SessionService.stop(this, request.source)
-                    awaitSessionEnd(request.session(this), android.os.SystemClock.uptimeMillis() + SESSION_SWITCH_WAIT_MS, request.source)
+                else if (request.source == null) {
+                    if (!SessionState.running && request.mode == SessionService.MODE_DESKTOP) openDesktopSession()
+                } else if (com.droiddeck.launcher.session.DesktopLock.currentSession(request.source, SessionState.sessionId, SessionState.running)) {
+                    // The ending session's activity starts the queued destination once teardown finishes, however long that takes.
+                    SessionState.queueRelaunch(request.session(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    SessionService.stop(this, request.source, relaunch = true)
                 }
             }
         }
@@ -2185,7 +2188,9 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         }
     }
 
-    private fun startDesktopSession() = whenUnlocked {
+    private fun startDesktopSession() = whenUnlocked { openDesktopSession() }
+
+    private fun openDesktopSession() {
         startSession(Intent(this, SessionActivity::class.java)
             .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_DESKTOP))
     }

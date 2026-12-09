@@ -61,6 +61,12 @@ object DesktopLock {
 
     private data class Credentials(val salt: String?, val hash: String?)
     private val saved = java.util.concurrent.ConcurrentHashMap<SharedPreferences, Credentials>()
+    private val listeners = java.util.concurrent.CopyOnWriteArraySet<() -> Unit>()
+
+    /** Called on the thread that changed the lock, after it is turned on or off. */
+    fun addListener(listener: () -> Unit) { listeners.add(listener) }
+
+    fun removeListener(listener: () -> Unit) { listeners.remove(listener) }
 
     private fun credentials(p: SharedPreferences): Credentials = saved.computeIfAbsent(p) {
         Credentials(it.getString(SALT, null), it.getString(HASH, null))
@@ -73,6 +79,7 @@ object DesktopLock {
             throw java.io.IOException()
         }
         saved[p] = next
+        listeners.forEach { it() }
         return true
     }
 

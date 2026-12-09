@@ -137,9 +137,13 @@ internal object GogOffline {
         val id = (added.steamAppId?.toLong() ?: added.appId) and 0xffffffffL
         val folder = AddedGames.guestPath(context, proposal.folder) ?: error("The GOG folder is unavailable to Linux")
         val executable = AddedGames.guestPath(context, installer) ?: error("The GOG patch is unavailable to Linux")
-        context.startActivity(android.content.Intent(context, com.droiddeck.launcher.SessionActivity::class.java)
+        val flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+        if (!SessionState.running && com.droiddeck.launcher.session.DesktopLock.enabled(context)) {
+            context.startActivity(com.droiddeck.launcher.session.DesktopLock.Handoff(SessionService.MODE_DESKTOP, "desktop", "")
+                .put(android.content.Intent(context, com.droiddeck.launcher.FrontEndActivity::class.java)).addFlags(flags))
+        } else context.startActivity(android.content.Intent(context, com.droiddeck.launcher.SessionActivity::class.java)
             .putExtra(SessionService.EXTRA_MODE, if (SessionState.running) SessionState.mode else SessionService.MODE_DESKTOP)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            .addFlags(flags))
         val deadline = System.currentTimeMillis() + 120_000
         while (AgentGuest.hello(context) == null && System.currentTimeMillis() < deadline) { if (stop.get()) return false; Thread.sleep(250) }
         check(AgentGuest.hello(context) != null) { "The Linux session did not become ready; open it and retry" }

@@ -237,7 +237,7 @@ class SessionService : Service() {
                 if (intent.hasExtra(DesktopLock.EXTRA_UNLOCK_SOURCE) &&
                     !DesktopLock.currentSession(intent.getStringExtra(DesktopLock.EXTRA_UNLOCK_SOURCE), SessionState.sessionId, SessionState.running)) return START_NOT_STICKY
                 Log.i(TAG, "stop requested from the notification")
-                stopSession(0)
+                stopSession(0, relaunch = intent.getBooleanExtra(EXTRA_RELAUNCH, false))
                 return START_NOT_STICKY
             }
             ACTION_PIP_BEGIN -> {
@@ -2753,6 +2753,7 @@ class SessionService : Service() {
         private const val CHANNEL_ID = "session"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.droiddeck.launcher.STOP_SESSION"
+        private const val EXTRA_RELAUNCH = "com.droiddeck.launcher.extra.STOP_RELAUNCH"
         const val ACTION_RESUME = "com.droiddeck.launcher.RESUME_SESSION"
         const val ACTION_SUSPEND_NOW = "com.droiddeck.launcher.SUSPEND_NOW"
         private const val ACTION_PAUSE_NOW = "com.droiddeck.launcher.PAUSE_NOW"
@@ -2834,12 +2835,13 @@ class SessionService : Service() {
             else context.startService(intent)
         }
 
-        fun stop(context: Context, source: String? = null) {
+        fun stop(context: Context, source: String? = null, relaunch: Boolean = false) {
             if (source != null) {
                 if (DesktopLock.currentSession(source, SessionState.sessionId, SessionState.running)) {
                     context.startService(Intent(context, SessionService::class.java).setAction(ACTION_STOP)
-                        .putExtra(DesktopLock.EXTRA_UNLOCK_SOURCE, source))
-                }
+                        .putExtra(DesktopLock.EXTRA_UNLOCK_SOURCE, source)
+                        .putExtra(EXTRA_RELAUNCH, relaunch))
+                } else if (relaunch) SessionState.clearRelaunch()
                 return
             }
             if (!SessionState.running) {
