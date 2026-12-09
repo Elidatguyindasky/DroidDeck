@@ -34,6 +34,12 @@ class DesktopLockLifecycleTest {
         assertFalse(DesktopLock.currentSession(null, null, true))
     }
 
+    @Test fun handoffCarriesItsApprovalRequest() {
+        val intent = DesktopLock.Handoff(SessionService.MODE_DESKTOP, "desktop", "", request = "patch").put(Intent())
+        assertEquals("patch", DesktopLock.handoff(intent)?.request)
+        assertFalse(intent.hasExtra(DesktopLock.EXTRA_UNLOCK_REQUEST))
+    }
+
     @Test fun listenersHearTheLockTurnOnAndOff() {
         val context = RuntimeEnvironment.getApplication()
         val heard = mutableListOf<Boolean>()

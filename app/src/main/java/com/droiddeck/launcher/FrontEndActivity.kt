@@ -2094,6 +2094,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     private fun supersedeUncommittedLaunch() {
         launchCoordinator.cancelAll()
         pinAsk = null
+        pendingUnlock?.let { com.droiddeck.launcher.session.DesktopLock.decide(it.request, false) }
         pendingUnlock = null
     }
 
@@ -2148,18 +2149,32 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
     }
 
     private fun askHandoff(request: com.droiddeck.launcher.session.DesktopLock.Handoff) {
-        if (!com.droiddeck.launcher.session.DesktopLock.enabled(this)) {
-            pendingUnlock = null
+        val lock = com.droiddeck.launcher.session.DesktopLock
+        if (request.request != null && !lock.awaiting(request.request)) {
+            if (pendingUnlock?.request == request.request) pendingUnlock = null
             return
         }
+        if (!lock.enabled(this)) {
+            pendingUnlock = null
+            if (request.request != null) lock.decide(request.request, openApproved(request))
+            return
+        }
+        pendingUnlock?.takeIf { it.request != request.request }?.let { lock.decide(it.request, false) }
         pendingUnlock = request
-        pinAsk = PinAsk(R.string.desktop_lock_enter, onCancel = { if (pendingUnlock === request) pendingUnlock = null }) { pin ->
-            pinWork({ com.droiddeck.launcher.session.DesktopLock.matches(this, pin) },
-                onFailure = { if (pendingUnlock === request) pendingUnlock = null }) { matched ->
+        val refuse = {
+            if (pendingUnlock === request) pendingUnlock = null
+            lock.decide(request.request, false)
+        }
+        pinAsk = PinAsk(R.string.desktop_lock_enter, onCancel = refuse) { pin ->
+            pinWork({ lock.matches(this, pin) }, onFailure = refuse) { matched ->
                 if (pendingUnlock !== request) return@pinWork
                 pendingUnlock = null
-                if (!matched) pinToast(R.string.desktop_lock_wrong)
-                else if (request.source == null) {
+                if (!matched) {
+                    lock.decide(request.request, false)
+                    pinToast(R.string.desktop_lock_wrong)
+                } else if (request.request != null) {
+                    if (lock.awaiting(request.request)) lock.decide(request.request, openApproved(request))
+                } else if (request.source == null) {
                     if (!SessionState.running && request.mode == SessionService.MODE_DESKTOP) openDesktopSession()
                 } else if (com.droiddeck.launcher.session.DesktopLock.currentSession(request.source, SessionState.sessionId, SessionState.running)) {
                     // The ending session's activity starts the queued destination once teardown finishes, however long that takes.
@@ -2190,10 +2205,12 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     private fun startDesktopSession() = whenUnlocked { openDesktopSession() }
 
-    private fun openDesktopSession() {
+    private fun openDesktopSession(): Boolean =
         startSession(Intent(this, SessionActivity::class.java)
             .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_DESKTOP))
-    }
+
+    private fun openApproved(request: com.droiddeck.launcher.session.DesktopLock.Handoff): Boolean =
+        SessionState.running || request.mode == SessionService.MODE_DESKTOP && openDesktopSession()
 
     private fun openUserApp(app: com.droiddeck.launcher.runtime.UserApps.App) {
         app.args.firstOrNull()?.let { Library.flatpakNames[it] = app.name }
@@ -2561,7 +2578,8 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
 
     private fun restorePendingUnlock(state: Bundle) {
         com.droiddeck.launcher.session.DesktopLock.handoff(state.getString(KEY_UNLOCK_MODE),
-            state.getString(KEY_UNLOCK_UI), state.getString(KEY_UNLOCK_URL))?.copy(source = state.getString(KEY_UNLOCK_SOURCE))?.let(::askHandoff)
+            state.getString(KEY_UNLOCK_UI), state.getString(KEY_UNLOCK_URL))
+            ?.copy(source = state.getString(KEY_UNLOCK_SOURCE), request = state.getString(KEY_UNLOCK_REQUEST))?.let(::askHandoff)
     }
 
     private fun resumePinPrompt() {
@@ -2601,6 +2619,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
             outState.putString(KEY_UNLOCK_UI, it.ui)
             outState.putString(KEY_UNLOCK_URL, it.url)
             outState.putString(KEY_UNLOCK_SOURCE, it.source)
+            outState.putString(KEY_UNLOCK_REQUEST, it.request)
         }
         switchingTo?.let {
             outState.putParcelable(KEY_SWITCHING_TO, it)
@@ -4020,6 +4039,7 @@ class FrontEndActivity : ComponentActivity(), com.droiddeck.launcher.ui.AgentPet
         private const val KEY_UNLOCK_UI = "desktop_unlock_ui"
         private const val KEY_UNLOCK_SOURCE = "desktop_unlock_source"
         private const val KEY_UNLOCK_URL = "desktop_unlock_url"
+        private const val KEY_UNLOCK_REQUEST = "desktop_unlock_request"
         private val SESSION_ENDED = setOf(SessionPhase.IDLE, SessionPhase.FAILED)
         private val ZIP_EXT = listOf("zip")
         private val EXPERIMENTAL_PROTON_EXT = listOf("zip", "7z", "tar", "gz", "xz", "zst", "bz2", "tgz", "txz", "tbz2", "tzst")

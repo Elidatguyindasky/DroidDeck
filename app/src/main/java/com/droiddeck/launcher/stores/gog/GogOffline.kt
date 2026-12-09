@@ -138,13 +138,23 @@ internal object GogOffline {
         val folder = AddedGames.guestPath(context, proposal.folder) ?: error("The GOG folder is unavailable to Linux")
         val executable = AddedGames.guestPath(context, installer) ?: error("The GOG patch is unavailable to Linux")
         val flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-        if (!SessionState.running && com.droiddeck.launcher.session.DesktopLock.enabled(context)) {
-            context.startActivity(com.droiddeck.launcher.session.DesktopLock.Handoff(SessionService.MODE_DESKTOP, "desktop", "")
-                .put(android.content.Intent(context, com.droiddeck.launcher.FrontEndActivity::class.java)).addFlags(flags))
+        var deadline = System.currentTimeMillis() + 120_000
+        val lock = com.droiddeck.launcher.session.DesktopLock
+        if (!SessionState.running && lock.enabled(context)) {
+            val approval = lock.openRequest()
+            try {
+                context.startActivity(com.droiddeck.launcher.session.DesktopLock.Handoff(SessionService.MODE_DESKTOP, "desktop", "", request = approval)
+                    .put(android.content.Intent(context, com.droiddeck.launcher.FrontEndActivity::class.java)).addFlags(flags))
+                while (lock.decision(approval) == null && System.currentTimeMillis() < deadline) { if (stop.get()) return false; Thread.sleep(250) }
+                // Refused, dismissed or unanswered: no session starts and the journal keeps its phase for a retry.
+                check(lock.decision(approval) == true) { "The desktop PIN was not entered, so the patch did not start. Retry it when you are ready." }
+                deadline = System.currentTimeMillis() + 120_000
+            } finally {
+                lock.closeRequest(approval)
+            }
         } else context.startActivity(android.content.Intent(context, com.droiddeck.launcher.SessionActivity::class.java)
             .putExtra(SessionService.EXTRA_MODE, if (SessionState.running) SessionState.mode else SessionService.MODE_DESKTOP)
             .addFlags(flags))
-        val deadline = System.currentTimeMillis() + 120_000
         while (AgentGuest.hello(context) == null && System.currentTimeMillis() < deadline) { if (stop.get()) return false; Thread.sleep(250) }
         check(AgentGuest.hello(context) != null) { "The Linux session did not become ready; open it and retry" }
         val journal = GogFiles.read(GogFiles.journal(proposal.folder)) ?: error("GOG patch journal is missing")

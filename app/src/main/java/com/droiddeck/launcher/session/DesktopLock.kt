@@ -14,6 +14,7 @@ object DesktopLock {
     const val EXTRA_UNLOCK_UI = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_UI"
     const val EXTRA_UNLOCK_URL = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_URL"
     const val EXTRA_UNLOCK_SOURCE = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_SOURCE"
+    const val EXTRA_UNLOCK_REQUEST = "com.droiddeck.launcher.extra.DESKTOP_UNLOCK_REQUEST"
     private const val PREFS = "desktop_lock"
     private const val SALT = "salt"
     private const val HASH = "hash"
@@ -21,12 +22,13 @@ object DesktopLock {
     private val PIN = Regex("[0-9]{4,8}")
     private val UI = Regex("[a-z]{1,32}")
 
-    data class Handoff(val mode: String, val ui: String, val url: String, val source: String? = null) {
+    data class Handoff(val mode: String, val ui: String, val url: String, val source: String? = null, val request: String? = null) {
         fun put(intent: Intent): Intent = intent
             .putExtra(EXTRA_UNLOCK_MODE, mode)
             .putExtra(EXTRA_UNLOCK_UI, ui)
             .putExtra(EXTRA_UNLOCK_URL, url)
             .putExtra(EXTRA_UNLOCK_SOURCE, source)
+            .putExtra(EXTRA_UNLOCK_REQUEST, request)
 
         fun session(context: Context): Intent {
             val next = Intent(context, com.droiddeck.launcher.SessionActivity::class.java)
@@ -50,11 +52,33 @@ object DesktopLock {
         if (!intent.hasExtra(EXTRA_UNLOCK_MODE)) return null
         val found = handoff(intent.getStringExtra(EXTRA_UNLOCK_MODE), intent.getStringExtra(EXTRA_UNLOCK_UI), intent.getStringExtra(EXTRA_UNLOCK_URL))
         val source = intent.getStringExtra(EXTRA_UNLOCK_SOURCE)
+        val request = intent.getStringExtra(EXTRA_UNLOCK_REQUEST)
         intent.removeExtra(EXTRA_UNLOCK_SOURCE)
+        intent.removeExtra(EXTRA_UNLOCK_REQUEST)
         intent.removeExtra(EXTRA_UNLOCK_MODE)
         intent.removeExtra(EXTRA_UNLOCK_UI)
         intent.removeExtra(EXTRA_UNLOCK_URL)
-        return found?.copy(source = source)
+        return found?.copy(source = source, request = request)
+    }
+
+    private val waiting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val decisions = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** An approval that an operation in this process waits for; [decide] answers it once. */
+    fun openRequest(): String = java.util.UUID.randomUUID().toString().also { waiting.add(it) }
+
+    fun awaiting(request: String?): Boolean = request != null && request in waiting
+
+    fun decide(request: String?, approved: Boolean) {
+        if (request != null && waiting.remove(request)) decisions[request] = approved
+    }
+
+    /** Null while the request is still unanswered. */
+    fun decision(request: String): Boolean? = decisions[request]
+
+    fun closeRequest(request: String) {
+        waiting.remove(request)
+        decisions.remove(request)
     }
 
     private fun prefs(context: Context): SharedPreferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

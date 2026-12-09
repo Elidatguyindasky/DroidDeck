@@ -34,6 +34,21 @@ class DesktopLockTest {
     }
 
     @Test
+    fun approvalRequestIsAnsweredOnceAndOnlyWhileOpen() {
+        val request = DesktopLock.openRequest()
+        assertTrue(DesktopLock.awaiting(request))
+        assertEquals(null, DesktopLock.decision(request))
+        DesktopLock.decide(request, false)
+        DesktopLock.decide(request, true)
+        assertFalse(DesktopLock.awaiting(request))
+        assertEquals(false, DesktopLock.decision(request))
+        DesktopLock.closeRequest(request)
+        DesktopLock.decide(request, true)
+        assertEquals(null, DesktopLock.decision(request))
+        assertFalse(DesktopLock.awaiting(null))
+    }
+
+    @Test
     fun hashIsSaltedAndDeterministic() {
         val salt = ByteArray(16) { it.toByte() }
         val other = ByteArray(16) { (it + 1).toByte() }
